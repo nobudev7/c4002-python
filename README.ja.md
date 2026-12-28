@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/c4002-python.svg)](https://pypi.org/project/c4002-python/)
 [![Test & Lint](https://github.com/nobudev7/c4002-python/actions/workflows/test.yml/badge.svg)](https://github.com/nobudev7/c4002-python/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 [🇺🇸 English](README.md) | [🇯🇵 日本語](README.ja.md)
 
@@ -268,13 +268,13 @@ DFRobot 公式の [`DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002) �
 | **通信インターフェース** | UART（`port` 指定可能、デフォルト `/dev/serial0`）+ 任意のデジタル `OUT` ピン *(I2C なし: ハードウェアは UART + OUT のみ)* | UART（`/dev/ttyAMA0` 固定）+ 任意のデジタル `OUT` ピン（`OUT_PIN_MODE1/2/3`）*(I2C なし)* | ポート柔軟性は `c4002-python`、`OUT` モード補助は `DFRobot_C4002` |
 | **対応ハードウェア**[^1] | Raspberry Pi Zero W / 3 / 4 / 5、USB-UART TTL 変換アダプタ | Raspberry Pi 3 は「Work Well」、Pi 2・Pi 4 は「Untested」表記 | `c4002-python` — 幅広いハードウェアで利用可能 |
 | **対応 OS**[^2] | Linux、macOS、Windows（USB-UART 経由、`RPi.GPIO` は任意） | `RPi.GPIO` が利用可能な Raspberry Pi OS | `c4002-python` — クロスプラットフォーム・CI 環境に好適 |
-| **Python バージョン**[^3] | Python 3.8 / 3.9 / 3.10 / 3.11 / 3.12（CI テスト済・型ヒント付き） | Python 2 は「Work Well」、Python 3 は「Untested」表記 | `c4002-python` — モダンな Python 3 で検証済み |
+| **Python バージョン**[^3] | Python 3.11 / 3.12 / 3.13 / 3.14（CI テスト済・型ヒント付き） | Python 2 は「Work Well」、Python 3 は「Untested」表記 | `c4002-python` — モダンな Python 3 で検証済み |
 | **UART フレーミングと同期** | バイト単位のヘッダ同期（`FA F5 AA A5`）、長さ検証（`14..128`）、16bit LE チェックサム | 8 バイト固定長読み取り（`read_reg(0, 8)`）、バイト単位の再同期なし | `c4002-python` — ストリームずれに強い |
 | **CPU・I/O 効率** | `timeout` 付きブロッキング `pyserial` `read()`（待機時 CPU 負荷ほぼ 0%） | `inWaiting()` をスリープなしで 0.1 秒ポーリング | `c4002-python` — Pi Zero 等での待機時 CPU 負荷を抑制 |
 | **API 設計・リソース管理** | 型付き `@dataclass`（`TelemetryData`, `CalibrationStatus`）、`IntEnum`、`with` コンテキストマネージャ、`close()` + `GPIO.cleanup()`、オフライン `parse_packet()` | ステートフルな `ctypes.Structure` + クラス属性 `_detect_result`、1 パケットあたり複数の getter 呼び出し、`close()` / `with` なし | `c4002-python` — インスタンス分離と Pythonic な API |
 | **プロトコルコマンド網羅性** | 公開メソッド 14 個（テレメトリ、キャリブレーション、報告周期、検知範囲、消失遅延、LED 制御） | 公開メソッド 29 個（`factory_reset`、`restart`、`set_baudrate`、ゲートしきい値、感度グループ、各種設定読み出し等を網羅） | `DFRobot_C4002` — 低レベル設定コマンドが充実 |
 | **書き込み応答の検証** | Fire-and-forget（`_send_frame()` は `None` を返却） | 応答フレームを読み取り `True` / `False` を返却 | `DFRobot_C4002` — 応答確認あり *(通知ストリームとの競合には注意)* |
-| **テスト・Lint・CI** | 実機取得 32 バイトフレームを含むオフライン単体テスト、Ruff Lint、GitHub Actions（Python 3.8–3.12） | 単体テスト・Lint・CI なし | `c4002-python` — 回帰検知と品質管理が可能 |
+| **テスト・Lint・CI** | 実機取得 32 バイトフレームを含むオフライン単体テスト、Ruff Lint、GitHub Actions（Python 3.11–3.14） | 単体テスト・Lint・CI なし | `c4002-python` — 回帰検知と品質管理が可能 |
 | **サンプル・ドキュメント** | `argparse` 対応スクリプト 3 本（`basic_monitor.py`, `auto_calibrate.py`, `minute_aggregator.py`）、英語・日本語 README | Arduino 風 `setup()`/`loop()` サンプル 5 本、`python/raspberrypi/` 内に英語・中国語 README | CLI オプション・集計用途は `c4002-python`、設定例は `DFRobot_C4002` |
 | **ライセンス** | MIT | MIT | 同等 |
 
