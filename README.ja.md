@@ -15,6 +15,8 @@
 
 > [!IMPORTANT]
 > **免責事項**: 本ライブラリは独立したオープンソースプロジェクトです。DFRobot 社との提携、同社による保守や推奨を受けているものではありません。すべての製品名、ロゴ、ブランドは各所有者の商標または登録商標です。
+>
+> DFRobot 公式リポジトリ（[`DFRobot/DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002)）の `python/raspberrypi/` 以下にも Raspberry Pi 向け Python コードが含まれていますが、パッケージング・ポータビリティ・API 設計が自身の用途により適しているため、引き続き `c4002-python` を独立して維持・保守しています。詳細な比較は [c4002-python を維持する理由](#c4002-python-を維持する理由) を参照してください。
 
 ---
 
@@ -254,13 +256,73 @@ PYTHONPATH=src pytest -v tests/
 
 ---
 
+## c4002-python を維持する理由
+
+DFRobot 公式の [`DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002) リポジトリは主に Arduino/C++ 向けであり、`python/raspberrypi/` 以下に Raspberry Pi 用の単体 Python スクリプトも同梱しています。公式リポジトリは低レベルな設定コマンドの網羅性が高い一方、`c4002-python` は再現性の高い Python 3 運用（PyPI / `pip` 配布、ポート指定の柔軟性、`RPi.GPIO` の任意化、ブロッキング UART フレーミング、型付き `dataclass`、CI テスト）を重視した独立ライブラリとして維持しています。
+
+### 機能・品質の比較
+
+| 比較項目 | `c4002-python` (`v0.2.0`) | `DFRobot/DFRobot_C4002` (`v1.0.1`, `python/raspberrypi/`) | 推奨・補足 |
+| :--- | :--- | :--- | :--- |
+| **配布・パッケージング** | **PyPI** 公開（`pip install c4002-python`）、`pyproject.toml`（`hatchling`）、オプションの `[gpio]` / `[dev]` extra | PyPI 未公開、`pyproject.toml` / `setup.py` / `requirements.txt` なし（手動コピー + `sys.path.append`） | `c4002-python` — 標準的な `pip` / venv 運用に好適 |
+| **通信インターフェース** | UART（`port` 指定可能、デフォルト `/dev/serial0`）+ 任意のデジタル `OUT` ピン *(I2C なし: ハードウェアは UART + OUT のみ)* | UART（`/dev/ttyAMA0` 固定）+ 任意のデジタル `OUT` ピン（`OUT_PIN_MODE1/2/3`）*(I2C なし)* | ポート柔軟性は `c4002-python`、`OUT` モード補助は `DFRobot_C4002` |
+| **対応ハードウェア**[^1] | Raspberry Pi Zero W / 3 / 4 / 5、USB-UART TTL 変換アダプタ | Raspberry Pi 3 は「Work Well」、Pi 2・Pi 4 は「Untested」表記 | `c4002-python` — 幅広いハードウェアで利用可能 |
+| **対応 OS**[^2] | Linux、macOS、Windows（USB-UART 経由、`RPi.GPIO` は任意） | `RPi.GPIO` が利用可能な Raspberry Pi OS | `c4002-python` — クロスプラットフォーム・CI 環境に好適 |
+| **Python バージョン**[^3] | Python 3.8 / 3.9 / 3.10 / 3.11 / 3.12（CI テスト済・型ヒント付き） | Python 2 は「Work Well」、Python 3 は「Untested」表記 | `c4002-python` — モダンな Python 3 で検証済み |
+| **UART フレーミングと同期** | バイト単位のヘッダ同期（`FA F5 AA A5`）、長さ検証（`14..128`）、16bit LE チェックサム | 8 バイト固定長読み取り（`read_reg(0, 8)`）、バイト単位の再同期なし | `c4002-python` — ストリームずれに強い |
+| **CPU・I/O 効率** | `timeout` 付きブロッキング `pyserial` `read()`（待機時 CPU 負荷ほぼ 0%） | `inWaiting()` をスリープなしで 0.1 秒ポーリング | `c4002-python` — Pi Zero 等での待機時 CPU 負荷を抑制 |
+| **API 設計・リソース管理** | 型付き `@dataclass`（`TelemetryData`, `CalibrationStatus`）、`IntEnum`、`with` コンテキストマネージャ、`close()` + `GPIO.cleanup()`、オフライン `parse_packet()` | ステートフルな `ctypes.Structure` + クラス属性 `_detect_result`、1 パケットあたり複数の getter 呼び出し、`close()` / `with` なし | `c4002-python` — インスタンス分離と Pythonic な API |
+| **プロトコルコマンド網羅性** | 公開メソッド 14 個（テレメトリ、キャリブレーション、報告周期、検知範囲、消失遅延、LED 制御） | 公開メソッド 29 個（`factory_reset`、`restart`、`set_baudrate`、ゲートしきい値、感度グループ、各種設定読み出し等を網羅） | `DFRobot_C4002` — 低レベル設定コマンドが充実 |
+| **書き込み応答の検証** | Fire-and-forget（`_send_frame()` は `None` を返却） | 応答フレームを読み取り `True` / `False` を返却 | `DFRobot_C4002` — 応答確認あり *(通知ストリームとの競合には注意)* |
+| **テスト・Lint・CI** | 実機取得 32 バイトフレームを含むオフライン単体テスト、Ruff Lint、GitHub Actions（Python 3.8–3.12） | 単体テスト・Lint・CI なし | `c4002-python` — 回帰検知と品質管理が可能 |
+| **サンプル・ドキュメント** | `argparse` 対応スクリプト 3 本（`basic_monitor.py`, `auto_calibrate.py`, `minute_aggregator.py`）、英語・日本語 README | Arduino 風 `setup()`/`loop()` サンプル 5 本、`python/raspberrypi/` 内に英語・中国語 README | CLI オプション・集計用途は `c4002-python`、設定例は `DFRobot_C4002` |
+| **ライセンス** | MIT | MIT | 同等 |
+
+[^1]: `DFRobot_C4002.__init__(self, baud)` はシリアルポートが `/dev/ttyAMA0` に固定されており `port` 引数がありません。Bluetooth が有効な標準設定の Raspberry Pi Zero W / 3 / 4 では `/dev/ttyAMA0` が Bluetooth に割り当てられ、GPIO UART は `/dev/serial0`（`/dev/ttyS0`）となります。また、USB-UART 変換アダプタ（`/dev/ttyUSB0`, `/dev/cu.*`, `COM*`）もソース変更なしでは指定できません。
+[^2]: `DFRobot_C4002.py` はファイル先頭で無条件に `import RPi.GPIO as GPIO` を実行するため、デジタル `OUT` ピンを使わない場合（`outpin=255`）でも、macOS・Windows・x86 Linux・CI 環境や `rpi-lgpio` のない Raspberry Pi 5 ではインポート時または実行時エラーになります。
+[^3]: `DFRobot/DFRobot_C4002/python/raspberrypi/README.md` の互換性表では Python 2 が「Work Well」、Python 3 が「Untested」と記載されており、型アノテーションも付与されていません。
+
+*公式 Python 実装に関する AI 支援コードレビューの補足メモについては、本ドキュメント末尾の [DFRobot 公式ライブラリの潜在的な懸念点に関するメモ](#dfrobot-公式ライブラリの潜在的な懸念点に関するメモ) を参照してください。*
+
+---
+
+## 今後の改善予定
+
+日常的な監視・キャリブレーション用途は現状でもカバーしていますが、今後のリリースに向けて以下の改善を予定しています:
+
+* **プロトコルコマンドの拡充**: `src/c4002/constants.py` に定義済みの未実装 `CMD_*` 定数（`factory_reset`、`restart`、`get_version`、`set_light_threshold`、`config_out_mode`、距離ゲート設定／しきい値、解像度モード、各種設定読み出し等）のメソッド追加。
+* **書き込み ACK 検証のオプション対応**: 設定書き込み時に `FRAME_TYPE_WRITE_RESPOND` を待機・検証できるようにし、未接続時の書き込み呼び出しを明示的に通知。
+* **非推奨 `pyserial` メソッドの置き換え**: `connect()` および `_send_frame()` 内の `ser.flushInput()` を `ser.reset_input_buffer()` に更新。
+* **パケット読み取りの累積タイムアウト**: `read_packet()` 全体で `self.timeout` を一貫して適用（ヘッダ同期ループのみに限定しない）。
+* **検知範囲の引数バリデーション**: `set_detect_range()` で `closest_cm <= farthest_cm` を検証。
+* **CLI エントリーポイントの提供**: `pyproject.toml` に `[project.scripts]` を定義し、`pip install c4002-python` 後すぐに監視・キャリブレーション・集計ツールを実行可能にする。
+* **単体テストの拡充**: `read_packet()` のストリーム再同期・タイムアウト挙動や、LED 制御以外の書き込みコマンドのテストを追加。
+
+---
+
 ## 参考資料・ドキュメント
 
 * [DFRobot C4002 製品 Wiki (SEN0691)](https://wiki.dfrobot.com/sen0691)
-* [DFRobot 公式 Arduino C4002 ライブラリ](https://github.com/DFRobot/DFRobot_C4002)
+* [DFRobot 公式 C4002 リポジトリ (Arduino & Raspberry Pi)](https://github.com/DFRobot/DFRobot_C4002)
 
 ---
 
 ## ライセンス
 
 本プロジェクトは [MIT License](LICENSE) の下で公開されています。
+
+---
+
+## DFRobot 公式ライブラリの潜在的な懸念点に関するメモ
+
+> [!NOTE]
+> 以下は、[`DFRobot/DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002)（`python/raspberrypi/DFRobot_C4002.py`、**`v1.0.1`・2026 年 12 月時点**）を C++ リファレンス実装（`src/DFRobot_C4002.cpp`）と照合して行った **AI 支援による静的コードレビューの観察メモ** です。あくまで参考情報として記録したものであり、以降のコミットや新リリースでは挙動が変更・解消されている可能性があります。
+
+* **感度グループ設定のエンコード（`set_sensitivity`・784 行目）**: しきい値グループ定数（`0`〜`3`）に対して `sensitivity >> 8 & 0xFF` と 8 ビット右シフトしており、どのグループを指定しても `0x00` が送信されるように見えます（`src/DFRobot_C4002.cpp` では `(uint8_t)sensitivity` をそのまま送信）。
+* **照度しきい値の単位スケーリング（`get_light_thresh`・827 行目）**: `set_light_thresh()` では 10 倍して送信し C++ の `getLightThresh()` では `0.1` 倍して返していますが、Python 側では `0.1` 倍せず 16 ビット整数がそのまま返却されています。
+* **バージョン文字列の読み取り長（`get_version_info`・670–671 行目）**: C++ の `getVersioninfo()` では `dataLen - 4` バイトを読み取っていますが、Python 側では `data_len` 分ループしているため、末尾にチェックサムやパディング等の余分な 4 バイトが混入する可能性があります。
+* **`ConfigParams` の LED 属性名の不一致（`ConfigParams` 77 行目 / `get_all_config_params` 892 行目）**: `ctypes.Structure` 上のフィールド名は `cur_led_status` ですが、`get_all_config_params()` では動的属性 `params.cur_led_state` に代入しており、`cur_led_status` フィールド自体は初期値 `0` のままとなります。
+* **フレーミング同期と短尺読み取り（`recv_pack`・1106–1113 行目）**: 固定 8 バイト単位で読み取り、バイト単位のヘッダ（`FA F5 AA A5`）再同期を行わないため、1 バイトでもずれると以降の同期が取れなくなります。また、8 バイト未満の部分読み取り時に `IndexError` が発生する可能性や、`packlen < 8` の境界チェック不足が見られます。
+* **ビジーウェイトによるポーリング（`read_reg`・1175–1183 行目）**: スリープなしで 0.1 秒間 `ser.inWaiting()` を繰り返し呼び出すループになっており、Raspberry Pi Zero W のような省電力ボードでは待機中に CPU 使用率が高くなりやすい構造です。
+* **クラス属性による状態共有（176–180 行目）**: `_detect_result = DetectResultStruct()` がインスタンスではなくクラス属性として定義されているため、同一プロセス内で複数の `DFRobot_C4002` インスタンスを使うと状態が共有されます。
+* **その他の細かな観察点**: `set_gate_thresh()`（476 行目）に未使用のローカル変数 `gate_indux = 0x04` があり、整数比較に `is` が使われている箇所（364・472 行目）があります。また、`examples/get_all_results/get_all_results.py`（117 行目）では `if c4002.set_target_disappear_delay:` とメソッド呼び出しの `()` が抜けており、`check_sum()`（1160 行目）では `get_check_sum()` と異なり `& 0xFFFF` が省略されています（短いフレームでは実害なし）。

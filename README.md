@@ -15,6 +15,8 @@ Provides robust UART packet framing, real-time telemetry decoding (static presen
 
 > [!IMPORTANT]
 > **Disclaimer**: This is an independent open-source library. It is not affiliated with, maintained by, or endorsed by DFRobot. All product names, logos, and brands are property of their respective owners.
+>
+> DFRobot's official repository ([`DFRobot/DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002)) also includes Raspberry Pi Python code under `python/raspberrypi/`. We continue to keep and maintain `c4002-python` as a separate library because its packaging, portability, and API better fit our needs — see [Why `c4002-python`?](#why-c4002-python) below for a detailed comparison.
 
 ---
 
@@ -255,13 +257,73 @@ PYTHONPATH=src pytest -v tests/
 
 ---
 
+## Why `c4002-python`?
+
+DFRobot's official [`DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002) repository focuses primarily on Arduino/C++ and also provides a standalone Raspberry Pi Python script under `python/raspberrypi/`. While the official repository covers a wider set of low-level configuration commands, `c4002-python` remains a separate, actively maintained library focused on repeatable Python 3 deployments: standard PyPI/`pip` packaging, configurable serial ports, optional `RPi.GPIO`, reliable blocking UART framing, typed dataclasses, and CI-verified unit tests.
+
+### Side-by-Side Comparison
+
+| Dimension | `c4002-python` (`v0.2.0`) | `DFRobot/DFRobot_C4002` (`v1.0.1`, `python/raspberrypi/`) | Preferable / Notes |
+| :--- | :--- | :--- | :--- |
+| **Distribution & Packaging** | Published on **PyPI** (`pip install c4002-python`); `pyproject.toml` (`hatchling`), optional `[gpio]` & `[dev]` extras | Not on PyPI; no `pyproject.toml`, `setup.py`, or `requirements.txt` (manual file copy + `sys.path.append`) | `c4002-python` — standard `pip` / venv workflow |
+| **Transport Support** | UART (configurable `port`, default `/dev/serial0`) + optional digital `OUT` pin *(no I2C; hardware is UART + OUT only)* | UART (hardcoded `/dev/ttyAMA0`) + optional digital `OUT` pin (`OUT_PIN_MODE1/2/3`) *(no I2C)* | `c4002-python` for port flexibility; `DFRobot_C4002` for `OUT` pin mode helpers |
+| **Hardware Support**[^1] | Raspberry Pi Zero W / 3 / 4 / 5, USB-to-UART TTL adapters | Raspberry Pi 3 marked "Work Well"; Pi 2 & Pi 4 marked "Untested" | `c4002-python` — broader hardware compatibility |
+| **Operating System**[^2] | Linux, macOS, Windows (via USB-UART; `RPi.GPIO` optional) | Raspberry Pi OS with `RPi.GPIO` installed | `c4002-python` — cross-platform & CI-friendly |
+| **Python Version**[^3] | Python 3.8, 3.9, 3.10, 3.11, 3.12 (CI-tested, type-annotated) | Python 2 marked "Work Well"; Python 3 marked "Untested" | `c4002-python` — verified modern Python 3 support |
+| **UART Framing & Resync** | Sliding byte-by-byte header sync (`FA F5 AA A5`), length bounds (`14..128`), 16-bit LE checksum | Fixed 8-byte chunk reads (`read_reg(0, 8)`), no byte-by-byte resync | `c4002-python` — resilient to stream offsets |
+| **CPU & I/O Efficiency** | Blocking `pyserial` `read()` with configurable `timeout` (near-0% idle CPU) | Tight 0.1 s polling loop on `inWaiting()` without sleep | `c4002-python` — avoids idle CPU spin on Pi Zero / edge devices |
+| **API & Resource Lifecycle** | Typed `@dataclass` snapshots (`TelemetryData`, `CalibrationStatus`), `IntEnum`, context manager (`with`), `close()` + `GPIO.cleanup()`, offline `parse_packet()` | Stateful `ctypes.Structure` + class-level `_detect_result`, multiple getter calls per packet, no `close()` or context manager | `c4002-python` — ergonomic, instance-isolated Python API |
+| **Protocol Command Coverage** | 14 public methods (telemetry, calibration, report period, detect range, disappear delay, LED controls) | 29 public methods (full command set including `factory_reset`, `restart`, `set_baudrate`, gate thresholds, sensitivity groups, and config read-back getters) | `DFRobot_C4002` — broader low-level command surface |
+| **Write Verification** | Fire-and-forget writes (`_send_frame()` returns `None`) | Reads response packet and returns `True`/`False` | `DFRobot_C4002` — checks write acknowledgments *(subject to streaming notification races)* |
+| **Tests, Linting & CI** | Offline unit tests (captured 32-byte real packet), Ruff lint, GitHub Actions matrix (3.8–3.12) | No unit tests, linter, or CI workflows | `c4002-python` — automated regression safety |
+| **Examples & Docs** | 3 `argparse` scripts (`basic_monitor.py`, `auto_calibrate.py`, `minute_aggregator.py`), EN + JA READMEs | 5 Arduino-style `setup()`/`loop()` demos, EN + CN READMEs under `python/raspberrypi/` | `c4002-python` for CLI flags & aggregation; `DFRobot_C4002` for extra config demos |
+| **License** | MIT | MIT | Comparable |
+
+[^1]: `DFRobot_C4002.__init__(self, baud)` hardcodes `/dev/ttyAMA0` with no `port` parameter. On default Bluetooth-enabled Raspberry Pi Zero W, Pi 3, and Pi 4 setups, `/dev/ttyAMA0` is assigned to Bluetooth while the GPIO UART is `/dev/serial0` (`/dev/ttyS0`). USB-to-UART paths (`/dev/ttyUSB0`, `/dev/cu.*`, `COM*`) are also unreachable without editing the source.
+[^2]: `DFRobot_C4002.py` imports `RPi.GPIO` unconditionally at the top of the module, which raises an import or runtime error on macOS, Windows, x86 Linux, CI runners, and Raspberry Pi 5 (without an `rpi-lgpio` shim) — even when the digital `OUT` pin is unused (`outpin=255`).
+[^3]: The compatibility table in `DFRobot/DFRobot_C4002/python/raspberrypi/README.md` explicitly lists Python 2 as "Work Well" and Python 3 as "Untested" (and no type hints are present).
+
+*For additional technical notes from an AI-assisted review of the official Python implementation, see [Notes on Potential Issues Observed in DFRobot C4002 (AI-Assisted Code Review)](#notes-on-potential-issues-observed-in-dfrobot-c4002-ai-assisted-code-review) at the end of this document.*
+
+---
+
+## Future Improvements
+
+While `c4002-python` covers our day-to-day monitoring and calibration workflows, several areas are planned for future releases:
+
+* **Expanded protocol coverage**: Expose methods for the remaining `CMD_*` constants already defined in `src/c4002/constants.py` (such as `factory_reset`, `restart`, `get_version`, `set_light_threshold`, `config_out_mode`, distance gate configuration/thresholds, resolution mode, and configuration read-back getters).
+* **Optional write ACK verification**: Support waiting for and validating `FRAME_TYPE_WRITE_RESPOND` packets on configuration writes, and raise explicitly if a write is attempted while disconnected.
+* **Modern `pyserial` buffer API**: Replace deprecated `ser.flushInput()` calls in `connect()` and `_send_frame()` with `ser.reset_input_buffer()`.
+* **Cumulative packet read timeout**: Enforce `self.timeout` across the entire `read_packet()` call rather than only during 4-byte header synchronization.
+* **Range parameter validation**: Validate `closest_cm <= farthest_cm` in `set_detect_range()`.
+* **Installed CLI entry points**: Add `[project.scripts]` entries in `pyproject.toml` so monitor, calibration, and aggregator utilities are directly runnable after `pip install c4002-python`.
+* **Broader unit test coverage**: Extend tests to cover `read_packet()` stream resynchronization/timeout handling and all write commands (beyond LED controls).
+
+---
+
 ## References & Documentation
 
 * [DFRobot C4002 Product Wiki (SEN0691)](https://wiki.dfrobot.com/sen0691)
-* [DFRobot Official Arduino C4002 Library](https://github.com/DFRobot/DFRobot_C4002)
+* [DFRobot Official C4002 Repository (Arduino & Raspberry Pi)](https://github.com/DFRobot/DFRobot_C4002)
 
 ---
 
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+---
+
+## Notes on Potential Issues Observed in DFRobot C4002 (AI-Assisted Code Review)
+
+> [!NOTE]
+> The notes below are neutral observations from an **AI-assisted static code review** of [`DFRobot/DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002) (`python/raspberrypi/DFRobot_C4002.py`, as of **`v1.0.1`**, December 2026), cross-checked against its C++ reference (`src/DFRobot_C4002.cpp`). They are documented solely for transparency and reference — upstream behavior may have changed in later commits or releases, and no warranty is made regarding their current status.
+
+* **Sensitivity group byte encoding (`set_sensitivity`, line 784)**: Encodes `sensitivity >> 8 & 0xFF` for threshold group constants (`0`–`3`), which evaluates to `0x00` regardless of the selected group (unlike `src/DFRobot_C4002.cpp`, which sends `(uint8_t)sensitivity`).
+* **Light threshold scaling (`get_light_thresh`, line 827)**: Returns the raw 16-bit integer directly without multiplying by `0.1`, whereas `set_light_thresh()` multiplies by `10` and C++ `getLightThresh()` scales by `0.1`.
+* **Version string length (`get_version_info`, lines 670–671)**: Iterates over `data_len` rather than `data_len - 4` (which is used in C++ `getVersioninfo()`), which can append 4 trailing bytes (such as checksum/padding bytes) to the returned version string.
+* **`ConfigParams` LED attribute name mismatch (`ConfigParams` line 77 vs `get_all_config_params` line 892)**: The `ctypes.Structure` defines `cur_led_status`, while `get_all_config_params()` assigns `params.cur_led_state`, leaving the `cur_led_status` struct field at its zero default.
+* **Framing alignment and short reads (`recv_pack`, lines 1106–1113)**: Reads fixed 8-byte chunks without sliding byte-by-byte to locate `FA F5 AA A5`; a 1-byte stream offset prevents frame alignment, partial `<8`-byte reads can trigger an `IndexError`, and `packlen < 8` is not guarded before computing `packlen - 8`.
+* **Busy-wait polling (`read_reg`, lines 1175–1183)**: Polls `ser.inWaiting()` in a tight 0.1 s `while` loop without sleeping, which can drive high CPU usage during idle waits on low-power boards such as Raspberry Pi Zero W.
+* **Shared class-level state (lines 176–180)**: `_detect_result = DetectResultStruct()` is defined on the class rather than per instance, meaning multiple `DFRobot_C4002` instances in the same process share telemetry state.
+* **Minor observations**: `set_gate_thresh()` (line 476) assigns an unused local variable `gate_indux = 0x04` and compares integers with `is` (lines 364, 472); `examples/get_all_results/get_all_results.py` (line 117) checks `if c4002.set_target_disappear_delay:` without invoking the method; and `check_sum()` (line 1160) omits `& 0xFFFF` (inconsistent with `get_check_sum()`, though benign for short frames).
