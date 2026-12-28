@@ -12,7 +12,7 @@ import logging
 import struct
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 
 try:
     import serial
@@ -126,7 +126,7 @@ class C4002Sensor:
         if self.out_pin is not None and HAS_GPIO:
             GPIO.cleanup(self.out_pin)
 
-    def __enter__(self) -> C4002Sensor:
+    def __enter__(self) -> Self:
         self.connect()
         return self
 

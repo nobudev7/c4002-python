@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/c4002-python.svg)](https://pypi.org/project/c4002-python/)
 [![Test & Lint](https://github.com/nobudev7/c4002-python/actions/workflows/test.yml/badge.svg)](https://github.com/nobudev7/c4002-python/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 [🇺🇸 English](README.md) | [🇯🇵 日本語](README.ja.md)
 
@@ -269,13 +269,13 @@ DFRobot's official [`DFRobot_C4002`](https://github.com/DFRobot/DFRobot_C4002) r
 | **Transport Support** | UART (configurable `port`, default `/dev/serial0`) + optional digital `OUT` pin *(no I2C; hardware is UART + OUT only)* | UART (hardcoded `/dev/ttyAMA0`) + optional digital `OUT` pin (`OUT_PIN_MODE1/2/3`) *(no I2C)* | `c4002-python` for port flexibility; `DFRobot_C4002` for `OUT` pin mode helpers |
 | **Hardware Support**[^1] | Raspberry Pi Zero W / 3 / 4 / 5, USB-to-UART TTL adapters | Raspberry Pi 3 marked "Work Well"; Pi 2 & Pi 4 marked "Untested" | `c4002-python` — broader hardware compatibility |
 | **Operating System**[^2] | Linux, macOS, Windows (via USB-UART; `RPi.GPIO` optional) | Raspberry Pi OS with `RPi.GPIO` installed | `c4002-python` — cross-platform & CI-friendly |
-| **Python Version**[^3] | Python 3.8, 3.9, 3.10, 3.11, 3.12 (CI-tested, type-annotated) | Python 2 marked "Work Well"; Python 3 marked "Untested" | `c4002-python` — verified modern Python 3 support |
+| **Python Version**[^3] | Python 3.11, 3.12, 3.13, 3.14 (CI-tested, type-annotated) | Python 2 marked "Work Well"; Python 3 marked "Untested" | `c4002-python` — verified modern Python 3 support |
 | **UART Framing & Resync** | Sliding byte-by-byte header sync (`FA F5 AA A5`), length bounds (`14..128`), 16-bit LE checksum | Fixed 8-byte chunk reads (`read_reg(0, 8)`), no byte-by-byte resync | `c4002-python` — resilient to stream offsets |
 | **CPU & I/O Efficiency** | Blocking `pyserial` `read()` with configurable `timeout` (near-0% idle CPU) | Tight 0.1 s polling loop on `inWaiting()` without sleep | `c4002-python` — avoids idle CPU spin on Pi Zero / edge devices |
 | **API & Resource Lifecycle** | Typed `@dataclass` snapshots (`TelemetryData`, `CalibrationStatus`), `IntEnum`, context manager (`with`), `close()` + `GPIO.cleanup()`, offline `parse_packet()` | Stateful `ctypes.Structure` + class-level `_detect_result`, multiple getter calls per packet, no `close()` or context manager | `c4002-python` — ergonomic, instance-isolated Python API |
 | **Protocol Command Coverage** | 14 public methods (telemetry, calibration, report period, detect range, disappear delay, LED controls) | 29 public methods (full command set including `factory_reset`, `restart`, `set_baudrate`, gate thresholds, sensitivity groups, and config read-back getters) | `DFRobot_C4002` — broader low-level command surface |
 | **Write Verification** | Fire-and-forget writes (`_send_frame()` returns `None`) | Reads response packet and returns `True`/`False` | `DFRobot_C4002` — checks write acknowledgments *(subject to streaming notification races)* |
-| **Tests, Linting & CI** | Offline unit tests (captured 32-byte real packet), Ruff lint, GitHub Actions matrix (3.8–3.12) | No unit tests, linter, or CI workflows | `c4002-python` — automated regression safety |
+| **Tests, Linting & CI** | Offline unit tests (captured 32-byte real packet), Ruff lint, GitHub Actions matrix (3.11–3.14) | No unit tests, linter, or CI workflows | `c4002-python` — automated regression safety |
 | **Examples & Docs** | 3 `argparse` scripts (`basic_monitor.py`, `auto_calibrate.py`, `minute_aggregator.py`), EN + JA READMEs | 5 Arduino-style `setup()`/`loop()` demos, EN + CN READMEs under `python/raspberrypi/` | `c4002-python` for CLI flags & aggregation; `DFRobot_C4002` for extra config demos |
 | **License** | MIT | MIT | Comparable |
 
